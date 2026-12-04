@@ -15,3 +15,7 @@ __pycache__/
 *.pem
 secrets*
 credentials*
+
+# generated charts
+charts/
+*.png

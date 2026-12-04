@@ -17,9 +17,22 @@ No credentials are used or needed.
     .venv/bin/python run_txn.py            # daily, idempotent (skips sources already OK today, ET)
     .venv/bin/python run_txn.py --snapshot # optional intraday Vast/Shadeform/RunPod snapshot
     ... --force | --report-only
+    .venv/bin/python history_chart.py              # charts/price_history_YYYY-MM-DD.png (gitignored)
 Outputs: `reports/YYYY-MM-DD.md`, `reports/YYYY-MM-DD_summary.md` (compact block for the main daily report),
 parquet under `data/<table>/date=YYYY-MM-DD/`, raw responses under `data/raw/<source>/<day>/<HHMMSSZ>_<sha>.<ext>.gz`,
 run log `data/runs.csv`. Re-runs add files (`_vN`, `_1` suffixes); nothing is overwritten.
+
+## Price-history chart
+
+`history_chart.py` rebuilds a multi-panel PNG (one chip each: H100 SXM, H200, B200, B300, GB300, A100 80G, and GB200 when data exist) with, where available:
+
+- cross-provider on-demand list median (same method as the offer-tracker daily report)
+- Vast.ai inferred-fill median (dashed; indicative, not an executed trade)
+- Akash on-chain lease daily median (leases that ran ≥1 hour; thin samples labeled)
+- Ornn OCPI daily settles (free ~90-day history; this is the longest series, from 5 Sep 2026)
+- Silicon Data neocloud index (plotted on the index as-of date)
+
+The shared x-axis starts at the earliest series. Lines break on days with no observation (tracker gaps: 18, 24, 25 and 27 Oct 2026). The PNG is written under `charts/` and is not committed.
 
 ## Output schema (parquet tables, `data/<table>/date=YYYY-MM-DD/<source>_<HHMMSSZ>.parquet`)
 | table | one row per | key columns |
