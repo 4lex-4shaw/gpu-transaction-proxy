@@ -233,36 +233,39 @@ def snapshot_groups(df, max_gap_min=4):
     return groups
 
 def group_states(df, grp):
-    """Per (gpu_name, machine, gpu): 'free'/'occ' if consistent across all snapshots in the group, else 'flicker'
-    (absent in some, or state differs). Only gpu_names present in every snapshot of the group are kept."""
+    """Measured 2026-12-04: Vast's bundles API is non-deterministic. Back-to-back queries a minute apart return
+    ~85-100% of the same free GPUs and only ~80-88% of the same occupied (rentable=False) GPUs. So within a group of
+    back-to-back snapshots: 'free' = free in every snapshot; 'notfree' = free in none; 'flicker' = mixed.
+    Machine presence = listed (any state) in any snapshot of the group."""
     parts = [df[df.snap == s_] for s_ in grp]
     names = set.intersection(*[set(p.gpu_name) for p in parts])
-    st = {}
+    cnt, meta, machines = {}, {}, set()
     for p in parts:
         p = p[p.gpu_name.isin(names) & ~p.truncated]
+        machines |= set(p.machine_id)
         for k, f, g, a in zip(zip(p.machine_id, p.gpu_id), p.free, p.gpu_model, p.ask_per_gpu):
-            st.setdefault(k, [g, a, []])[2].append(bool(f))
-    out = {}
-    for k, (g, a, fl) in st.items():
-        out[k] = (g, a, ("free" if all(fl) else "occ" if not any(fl) else "flicker") if len(fl) == len(grp) else "flicker")
-    return out, names
+            cnt[k] = cnt.get(k, 0) + bool(f); meta.setdefault(k, (g, a))
+    out = {k: (meta[k][0], meta[k][1], "free" if c == len(grp) else "notfree" if c == 0 else "flicker") for k, c in cnt.items()}
+    return out, machines
 
 def paired_transitions(df):
-    """Denoised transitions between snapshot groups that have >=2 snapshots."""
+    """Denoised transitions between snapshot groups that have >=2 snapshots.
+    rent_start = free in all of group t0, free in none of group t1, machine still listed at t1.
+    rent_end   = not free in all of t0 (but listed), free in all of t1. delisted = free at t0, machine absent at t1."""
     gs = [g for g in snapshot_groups(df) if len(g) >= 2]; out = []
     for a, b in zip(gs[:-1], gs[1:]):
-        A, na = group_states(df, a); B, nb = group_states(df, b)
+        A, ma = group_states(df, a); B, mb = group_states(df, b)
         hrs = (pd.Timestamp(b[0]) - pd.Timestamp(a[0])).total_seconds() / 3600
-        models = {v[0] for v in A.values()} | {v[0] for v in B.values()}
-        for g in sorted(models):
+        for g in sorted({v[0] for v in A.values()} | {v[0] for v in B.values()}):
             Ak = {k: v for k, v in A.items() if v[0] == g}; Bk = {k: v for k, v in B.items() if v[0] == g}
-            starts = [k for k, v in Ak.items() if v[2] == "free" and Bk.get(k, (0, 0, None))[2] == "occ"]
-            ends = [k for k, v in Ak.items() if v[2] == "occ" and Bk.get(k, (0, 0, None))[2] == "free"]
-            gone = [k for k, v in Ak.items() if v[2] == "free" and k not in Bk]
-            flick = sum(v[2] == "flicker" for v in Bk.values())
+            st = lambda D, k: D.get(k, (0, 0, "absent"))[2]
+            starts = [k for k, v in Ak.items() if v[2] == "free" and k[0] in mb and st(Bk, k) in ("notfree", "absent")]
+            ends = [k for k, v in Ak.items() if v[2] == "notfree" and st(Bk, k) == "free"]
+            gone = [k for k, v in Ak.items() if v[2] == "free" and k[0] not in mb]
+            nfree = sum(v[2] == "free" for v in Bk.values()); nfl = sum(v[2] == "flicker" for v in Bk.values())
             out.append({"t0": str(a[0]), "t1": str(b[0]), "hours": round(hrs, 3), "gpu_model": g,
-                        "stable_free_t0": sum(v[2] == "free" for v in Ak.values()), "stable_occ_t0": sum(v[2] == "occ" for v in Ak.values()),
-                        "flicker_t1": flick, "flicker_rate_t1": flick / max(len(Bk), 1),
+                        "stable_free_t0": sum(v[2] == "free" for v in Ak.values()), "listed_t1": len(Bk),
+                        "flicker_t1": nfl, "flicker_rate_t1": nfl / max(nfree + nfl, 1),
                         "rent_starts": len(starts), "rent_ends": len(ends), "free_to_absent": len(gone),
                         "rent_start_px_median": _q([Ak[k][1] for k in starts])[0]})
     return pd.DataFrame(out)

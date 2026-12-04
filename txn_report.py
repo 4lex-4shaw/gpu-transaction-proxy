@@ -76,14 +76,14 @@ def build(day: str | None = None):
         tr = fills.occ_transitions(o, snaps=[x for x in snaps if pd.Timestamp(x) >= pd.Timestamp(snaps[-1]) - pd.Timedelta(hours=26)])
         if len(tr):
             t = tr[tr.gpu_model.isin(KEY)].groupby("gpu_model").agg(starts=("rent_starts", "sum"), ends=("rent_ends", "sum"), gone=("free_to_absent", "sum"), hours=("hours", "sum")).reset_index()
-            lines += ["### Confirmed rental starts (free → occupied), last ~24h of snapshots",
+            lines += ["### Raw state changes between consecutive snapshots, last ~24h (includes API flicker)",
                       md_table(t, [lambda x: x.gpu_model, lambda x: x.starts, lambda x: x.ends, lambda x: x.gone, lambda x: f"{x.hours:.1f}"],
                                ["GPU", "rent starts", "rent ends", "free→delisted", "hours covered"]), ""]
         pt = fills.paired_transitions(o[o.snap >= pd.Timestamp(snaps[-1]) - pd.Timedelta(hours=26)])
         if len(pt):
             q = pt[pt.gpu_model.isin(KEY)].groupby("gpu_model").agg(free=("stable_free_t0", "mean"), starts=("rent_starts", "sum"), ends=("rent_ends", "sum"),
                                                                      gone=("free_to_absent", "sum"), flick=("flicker_rate_t1", "mean"), hours=("hours", "sum")).reset_index()
-            lines += ["### Denoised (paired snapshots agree) rental starts/ends, last ~24h",
+            lines += ["### Paired-snapshot rental starts/ends, last ~24h (noisy: Vast API is non-deterministic; trust occupancy levels more than counts)",
                       md_table(q, [lambda x: x.gpu_model, lambda x: f"{x.free:.0f}", lambda x: x.starts, lambda x: x.ends, lambda x: x.gone, lambda x: f"{x.flick*100:.1f}%", lambda x: f"{x.hours:.1f}"],
                                ["GPU", "avg stable free", "rent starts", "rent ends", "free→delisted", "flicker rate", "hours covered"]), ""]
         for _, x in lat[lat.gpu_model.isin(["H100_SXM", "H200", "B200", "B300"])].iterrows():

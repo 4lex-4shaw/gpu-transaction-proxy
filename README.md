@@ -52,9 +52,13 @@ Derived tables are recomputed each run and appended with `computed_utc`; read th
 | ionet | io.net explorer market snapshot (price, hired/total) | list price; hired always = total so far |
 
 ## Known limits
-- Vast API flickers: back-to-back snapshots a minute apart show 1–3% of GPUs changing state or vanishing. Daily runs therefore take a
-  second datacenter snapshot right after the full one; `fills.paired_transitions` only counts states that agree across a pair.
-  The pre-Dec-4 backfill has single snapshots, so its "whole-machine" tier includes flicker; the "partial" tier is the cleaner one.
+- Vast's bundles API is non-deterministic (measured 2026-12-04, 10 snapshots over 1 h): back-to-back queries a minute apart share
+  only ~85-100% of free GPUs and ~80-88% of occupied GPUs. Occupancy *levels* are stable (within ~±2-3pp across snapshots) and
+  are the robust metric. GPU-level fill/rental-start counts are noise-dominated: counts over 10, 16 and 33 min intervals did not
+  scale with interval length. Daily runs take a second datacenter snapshot right after the full one and
+  `fills.paired_transitions` only counts states that agree across the pair, but residual flicker remains.
+  The backfill (single daily snapshots) inherits this: implied fills include flicker, which is price-neutral and pulls
+  fill-price medians toward listed medians.
 - Vast queries return at most 64 offers; results at the cap are split by num_gpus (vast_occ) or excluded (backfill).
 - Akash lease price covers the whole deployment group (CPU/RAM/storage too) ÷ GPUs. Some tenants dominate (see top-tenant share);
   the B300 leases (~$0.31) are a single tenant and look non-arm's-length.
