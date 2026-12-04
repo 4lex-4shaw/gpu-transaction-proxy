@@ -1,0 +1,17 @@
+# collected data and outputs (append-only, kept on the box, not in git)
+data/
+*.parquet
+*.gz
+reports/
+logs/
+# environments, caches, secrets
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+*.key
+*.pem
+secrets*
+credentials*
